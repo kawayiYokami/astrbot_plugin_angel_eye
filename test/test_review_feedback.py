@@ -4,39 +4,15 @@ from __future__ import annotations
 
 import copy
 import json
-from types import SimpleNamespace
 
 import pytest
-from astrbot.api.message_components import Json, Plain, Reply
-from astrbot.core.provider.entities import ProviderRequest
 
-from astrbot_plugin_angel_eye.core.event_enrichment import enrich_event, enrich_request
 from astrbot_plugin_angel_eye.core.rich_message import (
     extract_json_card,
     extract_xml_card,
     format_reply_segment,
 )
 from astrbot_plugin_angel_eye.services.history_repository import HistoryRepository
-from astrbot_plugin_angel_eye.services.rich_content_service import RichContentResolver
-
-
-class Event:
-    def __init__(self, *chain):
-        self.message_str = "request"
-        self.message_obj = SimpleNamespace(
-            message=list(chain), message_str=self.message_str, raw_message={},
-        )
-        self.unified_msg_origin = "test:GroupMessage:100"
-        self.bot = None
-
-    def get_platform_name(self):
-        return "aiocqhttp"
-
-    def get_group_id(self):
-        return "100"
-
-    def get_messages(self):
-        return self.message_obj.message
 
 
 @pytest.mark.parametrize("value", ["000123", "-000123"])
@@ -97,44 +73,6 @@ def test_credential_values_are_absent_from_new_keyword_index(tmp_path, credentia
         assert repo.query_messages("100", 90, 110, None, None, 10) == [original]
     finally:
         repo.close()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("credential_key", ["token", "jwt", "access_key"])
-async def test_card_credentials_never_enter_custom_request_and_input_is_retained(credential_key):
-    card = {"title": "synthetic card", "url": f"https://example.org/story?id=7&{credential_key}=SYNTHETIC_SECRET"}
-    component = Json(data=json.dumps(card))
-    event = Event(component)
-    request = ProviderRequest(prompt="rewritten request")
-    await enrich_request(event, request, RichContentResolver())
-    assert "id=7" in request.prompt and "SYNTHETIC_SECRET" not in request.prompt
-    assert "SYNTHETIC_SECRET" not in event.message_str
-    assert component.data == card
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("target", ["000123", "-456"])
-async def test_native_quote_target_survives_custom_request_without_target_body(target):
-    quote = Reply(id=target, chain=[], message_str="", text="")
-    event = Event(Plain(text="request"), quote)
-    resolver = RichContentResolver()
-    request = ProviderRequest(prompt="rewritten request")
-    expected = f"[回复消息ID:{target}]"
-    await enrich_request(event, request, resolver)
-    assert expected in event.message_str
-    assert request.prompt.count(expected) == 1
-    assert event.get_messages()[1] is quote
-    original = list(event.get_messages())
-    await enrich_request(event, request, resolver)
-    assert event.get_messages() == original
-    assert request.prompt.count(expected) == 1
-
-
-@pytest.mark.asyncio
-async def test_invalid_native_quote_target_adds_no_synthetic_relationship():
-    event = Event(Plain(text="request"), Reply(id="not-a-message-id", chain=[]))
-    assert await enrich_event(event, RichContentResolver()) == []
-    assert event.message_str == "request"
 
 
 @pytest.mark.parametrize("url", [

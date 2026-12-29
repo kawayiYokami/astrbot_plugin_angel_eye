@@ -127,7 +127,7 @@ def test_reply_payload_cannot_inject_content(payload):
     ],
 )
 def test_live_injection_still_keeps_explicit_target(value, expected):
-    """实时注入（event_enrichment）仍需要显式引用目标，行为不变。"""
+    """引用目标仍保留显式数值，行为不变。"""
     assert format_reply_segment(reply(value)["data"]) == f"[回复消息ID:{expected}]"
 
 
